@@ -11,6 +11,9 @@
   "dependencies": {
     "@tailwindcss/vite": "^4.1.14",
     "astro": "^5.14.1",
+    "bcrypt": "^6.0.0",
+    "bcryptjs": "^3.0.2",
+    "crypto-js": "^4.2.0",
     "tailwindcss": "^4.1.14"
   }
 }

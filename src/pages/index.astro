@@ -2,32 +2,108 @@
 import Layout from "../layouts/Layout.astro";
 ---
 
-<Layout title="Registro GdC - Gestor de Contraseñas">
-  <header
-    class="w-full sm:h-12 md:h-20 lg:28 flex flex-col px-4 py-3 bg-gradient-to-b from-red-600 via-orange-600 to-yellow-400"
-  >
-    <h1 class="font-bold sm:text-3xl md:text-2xl lg:text-3xl text-black">
-      Registro GdC - Gestor de Contraseñas
-    </h1>
-    <p>Tu gestor de contraseñas online</p>
-  </header>
+<Layout title="GdC - Gestor de Contraseñas">
+
   <main class="bg-white px-4 py-4">
-		<section class="justify-center items-center flex flex-col gap-4 mt-8">
-			<h2 class="font-bold text-black sm:text-lg md:text-xl lg:text-2xl ml-3">Accede a tu área privada:</h2>
-			<form action="/registro" method="post">
-				<div class="flex flex-col border-2 border-black items-center justify-center w-100 mt-3 rounded-xl">
-					<p class="mt-3 font-semibold text-black">Tu nombre de usuario:</p>
-					<input type="text" name="username" id="username" placeholder="Usuario" aria-label="Usuario" class="border-2 border-black rounded-xl px-2 py-1 max-w-60" required>
-					<p class="mt-3 font-semibold text-black">Tu contraseña:</p>
-					<input type="password" name="password" id="password" placeholder="Contraseña" aria-label="Contraseña" class="border-2 border-black rounded-xl px-2 py-1 max-w-60" required>
-					<input type="submit" value="Acceder" class="bg-red-500 hover:bg-red-600 w-30 text-xl text-black font-semibold rounded-xl px-2 py-1 mt-3 mb-3">
-				</div>
-			</form>
-			<p class="font-light text-black text-[12px] maw-w-20%">
-				Si es la primera vez que entras, recuerda que la contraseña maestra que pongas ahora no se puede recuperar.
-				<br>
-				Recuerda guardarla o apuntarla en un lugar que recuerdes.
-			</p>
-		</section>
+    <section class="justify-center items-center flex flex-col gap-4 mt-8">
+      <h2 class="font-bold text-black sm:text-lg md:text-xl lg:text-2xl ml-3">
+        Accede a tu área privada:
+      </h2>
+      <form id="auth-form" class="w-full max-w-sm">
+        <div
+          class="flex flex-col border-2 border-black items-center justify-center w-100 mt-3 rounded-xl px-6 py-4"
+        >
+          <p class="mt-3 font-semibold text-black">Usuario:</p>
+          <input
+            type="text"
+            name="username"
+            id="username"
+            placeholder="Usuario"
+            aria-label="Usuario"
+            class="border-2 border-black rounded-xl px-2 py-1 w-full"
+            required
+          />
+          <p class="mt-3 font-semibold text-black">Contraseña:</p>
+          <input
+            type="password"
+            name="password"
+            id="password"
+            placeholder="Contraseña"
+            aria-label="Contraseña"
+            class="border-2 border-black rounded-xl px-2 py-1 w-full"
+            required
+          />
+          <input
+            type="submit"
+            id="submit"
+            value="Acceder"
+            class="bg-red-500 hover:bg-red-600 w-auto text-xl text-black font-semibold rounded-xl px-4 py-2 mt-4 mb-3 cursor-pointer"
+          />
+        </div>
+      </form>
+      <div id="mensaje" class="mt-4 text-center font-bold"></div>
+      <p class="font-light text-black text-[12px] max-w-md text-center">
+        Si es la primera vez que entras, se creará un nuevo usuario. Recuerda que la contraseña maestra que pongas ahora no se puede recuperar.
+      </p>
+    </section>
   </main>
 </Layout>
+
+<script>
+  const authForm = document.getElementById('auth-form');
+  const mensajeDiv = document.getElementById('mensaje');
+
+  authForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    mensajeDiv.textContent = ''; // Limpiar mensaje previo
+
+    const usernameInput = document.getElementById('username') as HTMLInputElement;
+    const passwordInput = document.getElementById('password') as HTMLInputElement;
+    const username = usernameInput.value;
+    const password = passwordInput.value;
+
+    const passwordHash = localStorage.getItem('userPasswordHash');
+
+    if (passwordHash) {
+      // --- LÓGICA DE LOGIN ---
+      mensajeDiv.textContent = 'Iniciando sesión...';
+      mensajeDiv.style.color = 'blue';
+      const response = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password, passwordHash }),
+      });
+      const data = await response.json();
+      if (response.ok) {
+        mensajeDiv.textContent = '¡Login correcto! Bienvenido.';
+        mensajeDiv.style.color = 'green';
+        // Redirección
+        window.location.href = '/dashboard'; 
+      } else {
+        mensajeDiv.textContent = data.message || 'Error en el login.';
+        mensajeDiv.style.color = 'red';
+      }
+
+    } else {
+      // --- LÓGICA DE REGISTRO ---
+      mensajeDiv.textContent = 'Registrando nuevo usuario...';
+      mensajeDiv.style.color = 'blue';
+      const response = await fetch('/api/registro', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await response.json();
+      if (response.ok) {
+        localStorage.setItem('usernameCifrado', data.encryptedUsername);
+        localStorage.setItem('userPasswordHash', data.passwordHash);
+        mensajeDiv.textContent = '¡Usuario registrado con éxito!';
+        mensajeDiv.style.color = 'green';
+      } else {
+        mensajeDiv.textContent = data.message || 'Error en el registro.';
+        mensajeDiv.style.color = 'red';
+      }
+    }
+    authForm.reset();
+  });
+</script>

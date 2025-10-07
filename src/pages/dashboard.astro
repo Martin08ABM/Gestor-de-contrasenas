@@ -1,0 +1,257 @@
+---
+import Layout from "../layouts/Layout.astro";
+---
+
+<Layout title="GdC - Gestor de Contraseñas">
+  <h1 class="text-2xl text-black font-bold p-4">Bienvenido a tu área privada</h1>
+
+  <section class="p-4">
+    <h2 class="text-lg font-semibold mb-2">Aquí puedes añadir tus contraseñas</h2>
+
+    <!-- Formulario para añadir/editar -->
+    <form id="entry-form" class="mb-4 flex gap-2 items-end">
+      <div>
+        <label class="block text-sm">Nombre de usuario</label>
+        <input id="input-username" class="border px-2 py-1" required />
+      </div>
+      <div>
+        <label class="block text-sm">Contraseña</label>
+        <input id="input-password" type="password" class="border px-2 py-1" required />
+      </div>
+      <div>
+        <label class="block text-sm">Master pass</label>
+        <input id="input-master" type="password" placeholder="Clave maestra" class="border px-2 py-1" />
+      </div>
+      <button id="btn-save" class="bg-blue-500 text-white px-3 py-1 rounded">Guardar</button>
+      <button id="btn-cancel" type="button" class="px-3 py-1">Cancelar</button>
+    </form>
+
+    <!-- Tabla de resultados -->
+    <table id="pw-table" class="border-2 border-black min-w-[60] w-full text-left">
+      <thead>
+        <tr>
+          <th class="p-2 border">Nombre de usuario</th>
+          <th class="p-2 border">Contraseña (cifrada)</th>
+          <th class="p-2 border">Acciones</th>
+        </tr>
+      </thead>
+      <tbody id="pw-tbody"></tbody>
+    </table>
+
+    <p class="mt-4 text-sm text-gray-600">Nota: las contraseñas se guardan localmente en <code>localStorage</code> cifradas con tu clave maestra. Si la pierdes no se podrán recuperar.</p>
+  </section>
+
+  <script type="module"> 
+  // ---------------------------
+  // Gestor de contraseñas - Cliente (Web Crypto + localStorage)
+  // ---------------------------
+  // Estrategia:
+  // - Derivamos una clave AES-GCM (256 bits) de la passphrase con PBKDF2 + SHA-256
+  // - Para cada registro generamos un salt (para KDF) y un iv (para AES-GCM)
+  // - Guardamos: username, ciphertext, salt, iv, createdAt, id
+  // - Para ver/copy/editar pedimos la passphrase y derivamos la clave con el salt correspondiente
+  // ---------------------------
+
+  // Helpers base64
+  const buf2b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const b642buf = (b64) => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+
+  // Derivar clave con PBKDF2
+  async function deriveKey(passphrase, salt) {
+    const enc = new TextEncoder();
+    const passKey = await crypto.subtle.importKey('raw', enc.encode(passphrase), { name: 'PBKDF2' }, false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey(
+      {
+        name: 'PBKDF2',
+        salt: salt,
+        iterations: 200000,
+        hash: 'SHA-256'
+      },
+      passKey,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt','decrypt']
+    );
+    return key;
+  }
+
+  // Encriptar texto con clave derivada
+  async function encryptWithPassphrase(plaintext, passphrase) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey(passphrase, salt);
+    const enc = new TextEncoder();
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(plaintext));
+
+    return {
+      ciphertext: buf2b64(ct),
+      iv: buf2b64(iv),
+      salt: buf2b64(salt),
+      createdAt: new Date().toISOString()
+    };
+  }
+
+  // Desencriptar con passphrase y salt/iv
+  async function decryptWithPassphrase(payload, passphrase) {
+    const { ciphertext, iv, salt } = payload;
+    const key = await deriveKey(passphrase, b642buf(salt));
+    try {
+      const ptBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b642buf(iv) }, key, b642buf(ciphertext));
+      return new TextDecoder().decode(ptBuf);
+    } catch (e) {
+      throw new Error('Passphrase incorrecta o dato corrupto');
+    }
+  }
+
+  // localStorage key
+  const STORAGE_KEY = 'gdc_passwords_v1';
+
+  // Estado de edición temporal (para evitar borrar antes de confirmar)
+  let editingId = null;
+  let editingMaster = null; // se guarda temporalmente en memoria si el usuario proporciona la passphrase al editar
+
+  // CRUD local
+  function loadAll() {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  }
+  function saveAll(items) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  }
+
+  // Render tabla
+  function renderTable() {
+    const tbody = document.getElementById('pw-tbody');
+    tbody.innerHTML = '';
+    const items = loadAll();
+    for (const row of items) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="p-2 border">${escapeHtml(row.username)}</td>
+        <td class="p-2 border monospace"><code>${row.ciphertext.slice(0, 24)}...<small class=\"text-xs\">(${row.createdAt.split('T')[0]})</small></code></td>
+        <td class="p-2 border">
+          <button class="btn-view mr-2" data-id="${row.id}">Ver</button>
+          <button class="btn-copy mr-2" data-id="${row.id}">Copiar</button>
+          <button class="btn-edit" data-id="${row.id}">Editar</button>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    }
+  }
+
+  // Escape básico para insertar texto en HTML
+  function escapeHtml(s) {
+    return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+  }
+
+  // Generar id simple
+  function genId() { return Math.random().toString(36).slice(2,10); }
+
+  // Eventos del formulario
+  document.getElementById('entry-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const username = document.getElementById('input-username').value.trim();
+    const password = document.getElementById('input-password').value;
+    const masterInput = document.getElementById('input-master').value;
+    // Si estamos en modo edición, podemos usar la passphrase que el usuario introdujo al empezar la edición (editingMaster)
+    const master = masterInput || editingMaster;
+
+    if (!username || !password || !master) return alert('Rellena todos los campos (incluye la clave maestra)');
+
+    // Cifrar contraseña con la passphrase proporcionada
+    const enc = await encryptWithPassphrase(password, master);
+    const items = loadAll();
+
+    if (editingId) {
+      // Actualizar el registro existente en vez de eliminarlo antes de guardar
+      const idx = items.findIndex(i => i.id === editingId);
+      if (idx !== -1) {
+        items[idx] = { id: editingId, username, ...enc };
+      } else {
+        // si por alguna razón no existe (raro), lo añadimos
+        items.push({ id: editingId, username, ...enc });
+      }
+      // limpiar estado edición
+      editingId = null;
+      editingMaster = null;
+      document.getElementById('btn-save').textContent = 'Guardar';
+    } else {
+      items.push({ id: genId(), username, ...enc });
+    }
+
+    saveAll(items);
+
+    // Limpiar inputs (por seguridad limpiamos la passphrase también)
+    document.getElementById('input-username').value = '';
+    document.getElementById('input-password').value = '';
+    document.getElementById('input-master').value = '';
+
+    renderTable();
+  });
+
+  document.getElementById('btn-cancel').addEventListener('click', () => {
+    // Si estamos en edición, cancelar edición sin borrar el registro
+    if (editingId) {
+      editingId = null;
+      editingMaster = null;
+      document.getElementById('btn-save').textContent = 'Guardar';
+    }
+    document.getElementById('input-username').value = '';
+    document.getElementById('input-password').value = '';
+    document.getElementById('input-master').value = '';
+    renderTable();
+  });
+
+  // Delegación para botones Ver / Copiar / Editar
+  document.getElementById('pw-table').addEventListener('click', async (e) => {
+    const id = e.target?.dataset?.id;
+    if (!id) return;
+    const items = loadAll();
+    const row = items.find(r => r.id === id);
+    if (!row) return alert('Registro no encontrado');
+
+    if (e.target.matches('.btn-view')) {
+      const master = prompt('Introduce tu clave maestra para ver la contraseña (no se almacena):');
+      if (!master) return;
+      try {
+        const plain = await decryptWithPassphrase(row, master);
+        alert(`Contraseña para ${row.username}: ${plain}`);
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    if (e.target.matches('.btn-copy')) {
+      const master = prompt('Introduce tu clave maestra para copiar la contraseña (no se almacena):');
+      if (!master) return;
+      try {
+        const plain = await decryptWithPassphrase(row, master);
+        await navigator.clipboard.writeText(plain);
+        alert('Contraseña copiada al portapapeles');
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    if (e.target.matches('.btn-edit')) {
+      const master = prompt('Introduce tu clave maestra para editar la entrada:');
+      if (!master) return;
+      try {
+        const plain = await decryptWithPassphrase(row, master);
+        // Rellenar formulario para editar SIN BORRAR aún el registro
+        document.getElementById('input-username').value = row.username;
+        document.getElementById('input-password').value = plain;
+        // Guardamos en memoria la passphrase que el usuario introdujo en este momento
+        editingId = id;
+        editingMaster = master; // se usa sólo temporalmente hasta que el usuario guarde o cancele
+        document.getElementById('btn-save').textContent = 'Actualizar';
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+  });
+
+  // Inicializar renderizado
+  renderTable();
+  </script>
+</Layout>
