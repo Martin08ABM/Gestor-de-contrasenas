@@ -11,6 +11,10 @@ import Layout from "../layouts/Layout.astro";
     <!-- Formulario para añadir/editar -->
     <form id="entry-form" class="mb-4 flex gap-2 items-end">
       <div>
+        <label class="block text-sm">Nombre del servicio</label>
+        <input id="input-service" class="border px-2 py-1" required />
+      </div>
+      <div>
         <label class="block text-sm">Nombre de usuario</label>
         <input id="input-username" class="border px-2 py-1" required />
       </div>
@@ -30,6 +34,7 @@ import Layout from "../layouts/Layout.astro";
     <table id="pw-table" class="border-2 border-black min-w-[60] w-full text-left">
       <thead>
         <tr>
+          <th class="p-2 border">Servicio</th>
           <th class="p-2 border">Nombre de usuario</th>
           <th class="p-2 border">Contraseña (cifrada)</th>
           <th class="p-2 border">Acciones</th>
@@ -38,12 +43,12 @@ import Layout from "../layouts/Layout.astro";
       <tbody id="pw-tbody"></tbody>
     </table>
 
-    <p class="mt-4 text-sm text-gray-600">Nota: las contraseñas se guardan localmente en <code>localStorage</code> cifradas con tu clave maestra. Si la pierdes no se podrán recuperar.</p>
+    <p class="mt-4 text-sm text-gray-600">Nota: las contraseñas se guardan localmente en <code>localStorage</code> cifradas con tu clave maestra. Si la pierdes no se podrán recuperar, usted se hace responsable de las posibles perdidas de datos.</p>
   </section>
 
   <script type="module"> 
   // ---------------------------
-  // Gestor de contraseñas - Cliente (Web Crypto + localStorage)
+  // Gestor de contraseñas
   // ---------------------------
   // Estrategia:
   // - Derivamos una clave AES-GCM (256 bits) de la passphrase con PBKDF2 + SHA-256
@@ -127,12 +132,14 @@ import Layout from "../layouts/Layout.astro";
     for (const row of items) {
       const tr = document.createElement('tr');
       tr.innerHTML = `
+        <td class="p-2 border">${escapeHtml(row.service)}</td>
         <td class="p-2 border">${escapeHtml(row.username)}</td>
         <td class="p-2 border monospace"><code>${row.ciphertext.slice(0, 24)}...<small class=\"text-xs\">(${row.createdAt.split('T')[0]})</small></code></td>
         <td class="p-2 border">
           <button class="btn-view mr-2" data-id="${row.id}">Ver</button>
           <button class="btn-copy mr-2" data-id="${row.id}">Copiar</button>
           <button class="btn-edit" data-id="${row.id}">Editar</button>
+          <button class="btn-delete text-red-600 ml-2" data-id="${row.id}">Eliminar</button>
         </td>
       `;
       tbody.appendChild(tr);
@@ -150,38 +157,40 @@ import Layout from "../layouts/Layout.astro";
   // Eventos del formulario
   document.getElementById('entry-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const service = document.getElementById('input-service').value.trim();
     const username = document.getElementById('input-username').value.trim();
     const password = document.getElementById('input-password').value;
     const masterInput = document.getElementById('input-master').value;
     // Si estamos en modo edición, podemos usar la passphrase que el usuario introdujo al empezar la edición (editingMaster)
     const master = masterInput || editingMaster;
 
-    if (!username || !password || !master) return alert('Rellena todos los campos (incluye la clave maestra)');
+    if (!service || !username || !password || !master) return alert('Rellena todos los campos (incluye la clave maestra)');
 
     // Cifrar contraseña con la passphrase proporcionada
     const enc = await encryptWithPassphrase(password, master);
     const items = loadAll();
 
     if (editingId) {
-      // Actualizar el registro existente en vez de eliminarlo antes de guardar
+      // Actualizar el registro existente
       const idx = items.findIndex(i => i.id === editingId);
       if (idx !== -1) {
-        items[idx] = { id: editingId, username, ...enc };
+        items[idx] = { id: editingId, service, username, ...enc };
       } else {
         // si por alguna razón no existe (raro), lo añadimos
-        items.push({ id: editingId, username, ...enc });
+        items.push({ id: editingId, service, username, ...enc });
       }
       // limpiar estado edición
       editingId = null;
       editingMaster = null;
       document.getElementById('btn-save').textContent = 'Guardar';
     } else {
-      items.push({ id: genId(), username, ...enc });
+      items.push({ id: genId(), service, username, ...enc });
     }
 
     saveAll(items);
 
     // Limpiar inputs (por seguridad limpiamos la passphrase también)
+    document.getElementById('input-service').value = '';
     document.getElementById('input-username').value = '';
     document.getElementById('input-password').value = '';
     document.getElementById('input-master').value = '';
@@ -196,6 +205,7 @@ import Layout from "../layouts/Layout.astro";
       editingMaster = null;
       document.getElementById('btn-save').textContent = 'Guardar';
     }
+    document.getElementById('input-service').value = '';
     document.getElementById('input-username').value = '';
     document.getElementById('input-password').value = '';
     document.getElementById('input-master').value = '';
@@ -239,6 +249,7 @@ import Layout from "../layouts/Layout.astro";
       try {
         const plain = await decryptWithPassphrase(row, master);
         // Rellenar formulario para editar SIN BORRAR aún el registro
+        document.getElementById('input-service').value = row.service;
         document.getElementById('input-username').value = row.username;
         document.getElementById('input-password').value = plain;
         // Guardamos en memoria la passphrase que el usuario introdujo en este momento
@@ -247,6 +258,16 @@ import Layout from "../layouts/Layout.astro";
         document.getElementById('btn-save').textContent = 'Actualizar';
       } catch (err) {
         alert(err.message);
+      }
+    }
+
+    if (e.target.matches('.btn-delete')) {
+      const confirmed = confirm(`¿Estás seguro de que quieres eliminar la entrada para "${row.service}"? Esta acción no se puede deshacer.`);
+      if (confirmed) {
+        const newItems = items.filter(r => r.id !== id);
+        saveAll(newItems);
+        renderTable();
+        alert('Entrada eliminada.');
       }
     }
   });

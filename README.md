@@ -1,46 +1,60 @@
-# Astro Starter Kit: Basics
+# Gestor de Contraseñas Autohosteado
 
-```sh
-npm create astro@latest -- --template basics
-```
+Un gestor de contraseñas simple y autohosteado construido con Astro.
 
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
+## Concepto
 
-## 🚀 Project Structure
+Este proyecto es un gestor de contraseñas que puedes alojar tú mismo. A diferencia de los gestores de contraseñas en la nube, tus datos no se almacenan en servidores de terceros. Tú tienes el control total sobre tu información. El backend es mínimo y no depende de bases de datos, el almacenamiento de las contraseñas se gestiona en el lado del cliente.
 
-Inside of your Astro project, you'll see the following folders and files:
+## Funcionamiento
 
-```text
-/
-├── public/
-│   └── favicon.svg
-├── src
-│   ├── assets
-│   │   └── astro.svg
-│   ├── components
-│   │   └── Welcome.astro
-│   ├── layouts
-│   │   └── Layout.astro
-│   └── pages
-│       └── index.astro
-└── package.json
-```
+La aplicación funciona de la siguiente manera:
 
-To learn more about the folder structure of an Astro project, refer to [our guide on project structure](https://docs.astro.build/en/basics/project-structure/).
+1.  **Registro**: Creas un usuario y una contraseña maestra. La aplicación genera un hash de tu contraseña maestra y un nombre de usuario cifrado. **Es crucial que guardes estos datos de forma segura**, ya que son necesarios para iniciar sesión.
+2.  **Inicio de sesión**: Usas tu contraseña maestra para iniciar sesión. La aplicación la compara con el hash que guardaste.
+3.  **Dashboard**: Una vez iniciada la sesión, puedes acceder a tu panel para gestionar tus contraseñas.
 
-## 🧞 Commands
+### Tecnologías
 
-All commands are run from the root of the project, from a terminal:
+*   **Frontend**: [Astro](https://astro.build/)
+*   **Backend**: API endpoints de Astro (serverless)
+*   **Cifrado**: [bcrypt](https://www.npmjs.com/package/bcrypt) para el hash de contraseñas y [crypto-js](https://www.npmjs.com/package/crypto-js) para el cifrado AES.
 
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `npm install`             | Installs dependencies                            |
-| `npm run dev`             | Starts local dev server at `localhost:4321`      |
-| `npm run build`           | Build your production site to `./dist/`          |
-| `npm run preview`         | Preview your build locally, before deploying     |
-| `npm run astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `npm run astro -- --help` | Get help using the Astro CLI                     |
+## Puesta en Marcha
 
-## 👀 Want to learn more?
+Sigue estos pasos para poner en funcionamiento la aplicación en tu máquina local.
 
-Feel free to check [our documentation](https://docs.astro.build) or jump into our [Discord server](https://astro.build/chat).
+### Prerrequisitos
+
+*   [Node.js](https://nodejs.org/) (versión 18 o superior)
+
+### Pasos
+
+1.  **Clonar el repositorio**
+    ```bash
+    git clone https://github.com/Martin08ABM/Gestor-de-contrasenas.git
+    cd gestor-de-contrasenas
+    ```
+
+2.  **Instalar dependencias**
+    ```bash
+    npm install
+    ```
+
+3.  **Iniciar el servidor de desarrollo**
+    ```bash
+    npm run dev
+    ```
+    La aplicación estará disponible en `http://localhost:4321`.
+
+4.  **Construir para producción**
+    ```bash
+    npm run build
+    ```
+    Esto generará una versión de producción en la carpeta `dist/`.
+
+5.  **Ejecutar en producción**
+    ```bash
+    npm run preview
+    ```
+    Esto iniciará un servidor local para previsualizar la versión de producción. Para un despliegue real, deberías usar un adaptador de Astro como el de Node.js y ejecutarlo en tu propio servidor.
